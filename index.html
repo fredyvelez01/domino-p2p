@@ -16,7 +16,7 @@
     flex-direction: column;
     align-items: center;
     min-height: 100vh;
-    padding-bottom: 20px;
+    padding-bottom: 24px;
   }
   h1 { margin: 10px 0 4px; font-size: 1.25rem; color: #d8c3a5; letter-spacing: 0.4px; }
 
@@ -93,13 +93,14 @@
     border-radius: 14px;
   }
 
-  /* TABLERO GRANDE TIPO CULEBRITA CON LOGO DE LUNA CACANTE BEAUTY STUDIO */
+  /* TABLERO GRANDE TIPO CULEBRITA VERTICAL */
   #board-wrapper {
     position: relative;
     width: 96%;
-    min-height: 290px;
-    max-height: 440px;
+    min-height: 310px;
+    max-height: 460px;
     overflow-y: auto;
+    overflow-x: hidden;
     background: radial-gradient(circle at center, #235d34 0%, #14381f 100%);
     border: 3px solid #d8c3a5;
     border-radius: 14px;
@@ -109,7 +110,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
 
   .board-watermark {
@@ -170,6 +171,19 @@
   .snake-row.ltr { flex-direction: row; }
   .snake-row.rtl { flex-direction: row-reverse; }
 
+  .turn-connector {
+    position: relative;
+    z-index: 1;
+    font-size: 0.72rem;
+    color: #f5efe6;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px dashed rgba(216, 195, 165, 0.5);
+    border-radius: 10px;
+    padding: 1px 8px;
+    line-height: 1.2;
+    user-select: none;
+  }
+
   /* FICHAS EN EL TABLERO (COMPACTAS PARA CELULAR) */
   .board-tile {
     display: inline-flex;
@@ -183,8 +197,8 @@
     user-select: none;
     flex-shrink: 0;
   }
-  .board-tile.horizontal { flex-direction: row; width: 44px; height: 22px; }
-  .board-tile.vertical { flex-direction: column; width: 22px; height: 44px; }
+  .board-tile.horizontal { flex-direction: row; width: 42px; height: 22px; }
+  .board-tile.vertical { flex-direction: column; width: 22px; height: 42px; }
   .board-tile .half {
     flex: 1;
     display: flex;
@@ -250,6 +264,64 @@
     gap: 10px;
   }
   #conn-debug { font-size: 0.82rem; color: #d8c3a5; margin-top: 10px; }
+
+  /* MODAL CLARO PARA ELEGIR IZQUIERDA O DERECHA */
+  #side-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    z-index: 50;
+    justify-content: center;
+    align-items: center;
+    padding: 16px;
+  }
+  .modal-card {
+    background: #1d1916;
+    border: 2px solid #d8c3a5;
+    border-radius: 14px;
+    padding: 18px;
+    max-width: 360px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+  }
+  .modal-title {
+    margin: 0 0 6px;
+    font-size: 1.1rem;
+    color: #d8c3a5;
+  }
+  .modal-sub {
+    margin: 0 0 14px;
+    font-size: 0.88rem;
+    color: #e2e8f0;
+  }
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+  }
+  .modal-actions button {
+    flex: 1;
+    margin-top: 0;
+    padding: 12px 10px;
+    font-size: 0.92rem;
+  }
+  #btn-choose-left {
+    background: #38bdf8;
+    color: #082f49;
+  }
+  #btn-choose-right {
+    background: #f59e0b;
+    color: #1c1917;
+  }
+  #btn-cancel-side {
+    background: rgba(255,255,255,0.12);
+    color: #e2e8f0;
+    width: 100%;
+    margin-top: 10px;
+    padding: 8px;
+    font-size: 0.82rem;
+  }
 </style>
 </head>
 <body>
@@ -293,6 +365,19 @@
   <div id="hand"></div>
 </div>
 
+<!-- MODAL PARA ELEGIR IZQUIERDA O DERECHA -->
+<div id="side-modal">
+  <div class="modal-card">
+    <h3 class="modal-title" id="modal-tile-label">Ficha [X | Y]</h3>
+    <p class="modal-sub">Encaja en ambos extremos. ¿Dónde quieres colocarla?</p>
+    <div class="modal-actions">
+      <button id="btn-choose-left" onclick="confirmSideChoice('left')">⬅️ IZQUIERDA</button>
+      <button id="btn-choose-right" onclick="confirmSideChoice('right')">DERECHA ➡️</button>
+    </div>
+    <button id="btn-cancel-side" onclick="closeSideModal()">Cancelar</button>
+  </div>
+</div>
+
 <script>
   const LOGO_URL = "logo.jpg";
   const ROOM_PEER_ID = "Princesa-Luna-Domino-LC";
@@ -318,6 +403,8 @@
   let boneyard = [];
   let board = [];
   let myTurn = false;
+  let consecutivePasses = 0;
+  let pendingTileIndex = null;
 
   function setDebug(msg) {
     const el = document.getElementById('conn-debug');
@@ -327,6 +414,10 @@
   function disableLobbyButtons(disabled) {
     document.getElementById('create-btn').disabled = disabled;
     document.getElementById('join-btn').disabled = disabled;
+  }
+
+  function getHandPoints(hand) {
+    return hand.reduce((sum, t) => sum + t.left + t.right, 0);
   }
 
   function createRoom() {
@@ -395,20 +486,13 @@
       document.getElementById('game').style.display = 'flex';
 
       if (data.type === 'INIT') {
-        gameStarted = true;
-        gameOver = false;
-        myHand = data.hand;
-        boneyard = data.boneyard;
-        board = [];
-        opponentCount = 7;
-        myTurn = false;
-        document.getElementById('restart-btn').style.display = 'none';
-        render();
+        resetLocalRound(data.hand, data.boneyard, false);
       } 
       else if (data.type === 'MOVE') {
         board = data.board;
         boneyard = data.boneyard;
         opponentCount = data.senderHandCount;
+        consecutivePasses = 0;
         myTurn = true;
         render();
         checkWin();
@@ -416,9 +500,30 @@
       else if (data.type === 'DRAW') {
         boneyard = data.boneyard;
         opponentCount = data.senderHandCount;
+        consecutivePasses = 0;
         render();
       }
       else if (data.type === 'PASS') {
+        opponentCount = data.senderHandCount;
+        consecutivePasses = data.consecutivePasses;
+        if (consecutivePasses >= 2 && boneyard.length === 0) {
+          const myPts = getHandPoints(myHand);
+          const oppPts = data.senderPoints;
+          let resultMsg = "";
+          if (myPts < oppPts) {
+            resultMsg = `🔒 ¡Juego cerrado! Ganaste por menos puntos (Tú: ${myPts} pts vs Rival: ${oppPts} pts).`;
+          } else if (oppPts < myPts) {
+            resultMsg = `🔒 ¡Juego cerrado! Perdiste por más puntos (Tú: ${myPts} pts vs Rival: ${oppPts} pts).`;
+          } else {
+            resultMsg = `🔒 ¡Juego cerrado y empate! Ambos suman ${myPts} puntos.`;
+          }
+          conn.send({
+            type: 'GAME_OVER',
+            message: resultMsg.replace("Ganaste", "TEMP_WIN").replace("Perdiste", "Ganaste").replace("TEMP_WIN", "Perdiste")
+          });
+          finishGame(resultMsg);
+          return;
+        }
         myTurn = true;
         alert("Tu rival pasó turno. ¡Te toca!");
         render();
@@ -434,16 +539,29 @@
     });
 
     conn.on('close', () => {
+      closeSideModal();
       alert("Se perdió la conexión con el otro jugador.");
     });
   }
 
-  function startNewRoundAsHost() {
+  function resetLocalRound(hand, pool, turn) {
     gameStarted = true;
     gameOver = false;
+    pendingTileIndex = null;
+    closeSideModal();
+    myHand = hand;
+    boneyard = pool;
+    board = [];
+    opponentCount = 7;
+    consecutivePasses = 0;
+    myTurn = turn;
+    document.getElementById('restart-btn').style.display = 'none';
+    render();
+  }
+
+  function startNewRoundAsHost() {
     document.getElementById('lobby').style.display = 'none';
     document.getElementById('game').style.display = 'flex';
-    document.getElementById('restart-btn').style.display = 'none';
 
     let deck = [];
     for (let i = 0; i <= 6; i++) {
@@ -453,20 +571,17 @@
     }
     deck.sort(() => Math.random() - 0.5);
 
-    myHand = deck.slice(0, 7);
+    const hostHand = deck.slice(0, 7);
     const guestHand = deck.slice(7, 14);
-    boneyard = deck.slice(14);
-    board = [];
-    opponentCount = 7;
-    myTurn = true;
+    const pool = deck.slice(14);
+
+    resetLocalRound(hostHand, pool, true);
 
     conn.send({
       type: 'INIT',
       hand: guestHand,
-      boneyard: boneyard
+      boneyard: pool
     });
-
-    render();
   }
 
   function requestRestart() {
@@ -474,16 +589,38 @@
       startNewRoundAsHost();
     } else {
       conn.send({ type: 'REQUEST_RESTART' });
-      document.getElementById('status').innerText = "⏳ Iniciando nueva ronda...";
+      document.getElementById('status').innerText = "⏳ Solicitando nueva ronda...";
     }
   }
 
   function finishGame(msg) {
     gameOver = true;
     myTurn = false;
+    pendingTileIndex = null;
+    closeSideModal();
     document.getElementById('restart-btn').style.display = 'inline-block';
     render();
     setTimeout(() => alert(msg), 100);
+  }
+
+  function openSideModal(index, tile, leftEnd, rightEnd) {
+    pendingTileIndex = index;
+    document.getElementById('modal-tile-label').innerText = `Ficha [ ${tile.left} | ${tile.right} ]`;
+    document.getElementById('btn-choose-left').innerText = `⬅️ IZQUIERDA (${leftEnd})`;
+    document.getElementById('btn-choose-right').innerText = `DERECHA (${rightEnd}) ➡️`;
+    document.getElementById('side-modal').style.display = 'flex';
+  }
+
+  function closeSideModal() {
+    pendingTileIndex = null;
+    document.getElementById('side-modal').style.display = 'none';
+  }
+
+  function confirmSideChoice(side) {
+    if (pendingTileIndex === null) return;
+    const idx = pendingTileIndex;
+    closeSideModal();
+    placeTileOnSide(idx, side);
   }
 
   function playTile(index) {
@@ -492,36 +629,45 @@
     const tile = myHand[index];
 
     if (board.length === 0) {
+      placeTileOnSide(index, 'right');
+      return;
+    }
+
+    const leftEnd = board[0].left;
+    const rightEnd = board[board.length - 1].right;
+
+    const canLeft = (tile.left === leftEnd || tile.right === leftEnd);
+    const canRight = (tile.left === rightEnd || tile.right === rightEnd);
+
+    if (!canLeft && !canRight) {
+      return alert("Esta ficha no encaja en los extremos (" + leftEnd + " o " + rightEnd + ").");
+    }
+
+    if (canLeft && canRight && leftEnd !== rightEnd) {
+      openSideModal(index, tile, leftEnd, rightEnd);
+      return;
+    }
+
+    placeTileOnSide(index, canLeft ? 'left' : 'right');
+  }
+
+  function placeTileOnSide(index, side) {
+    const tile = myHand[index];
+
+    if (board.length === 0) {
       board.push(tile);
-    } else {
+    } else if (side === 'left') {
       const leftEnd = board[0].left;
+      const oriented = (tile.right === leftEnd) ? tile : { left: tile.right, right: tile.left };
+      board.unshift(oriented);
+    } else {
       const rightEnd = board[board.length - 1].right;
-
-      const canLeft = (tile.left === leftEnd || tile.right === leftEnd);
-      const canRight = (tile.left === rightEnd || tile.right === rightEnd);
-
-      if (!canLeft && !canRight) {
-        return alert("Esta ficha no encaja en los extremos (" + leftEnd + " o " + rightEnd + ").");
-      }
-
-      let side = 'right';
-      if (canLeft && canRight && leftEnd !== rightEnd) {
-        const choice = confirm("Encaja en ambos extremos.\nAceptar = Izquierda (" + leftEnd + ")\nCancelar = Derecha (" + rightEnd + ")");
-        side = choice ? 'left' : 'right';
-      } else if (canLeft) {
-        side = 'left';
-      }
-
-      if (side === 'left') {
-        const oriented = (tile.right === leftEnd) ? tile : { left: tile.right, right: tile.left };
-        board.unshift(oriented);
-      } else {
-        const oriented = (tile.left === rightEnd) ? tile : { left: tile.right, right: tile.left };
-        board.push(oriented);
-      }
+      const oriented = (tile.left === rightEnd) ? tile : { left: tile.right, right: tile.left };
+      board.push(oriented);
     }
 
     myHand.splice(index, 1);
+    consecutivePasses = 0;
     myTurn = false;
 
     conn.send({
@@ -539,6 +685,7 @@
     if (gameOver || !myTurn || boneyard.length === 0) return;
     const drawn = boneyard.pop();
     myHand.push(drawn);
+    consecutivePasses = 0;
     
     conn.send({
       type: 'DRAW',
@@ -550,8 +697,28 @@
 
   function passTurn() {
     if (gameOver || !myTurn) return;
+    consecutivePasses += 1;
+    const myPts = getHandPoints(myHand);
     myTurn = false;
-    conn.send({ type: 'PASS' });
+
+    if (consecutivePasses >= 2 && boneyard.length === 0) {
+      conn.send({
+        type: 'PASS',
+        senderHandCount: myHand.length,
+        consecutivePasses: consecutivePasses,
+        senderPoints: myPts
+      });
+      finishGame(`🔒 ¡Juego cerrado! Ambos pasaron sin fichas en el pozo. Tienes ${myPts} puntos en mano; esperando puntaje del rival...`);
+      render();
+      return;
+    }
+
+    conn.send({
+      type: 'PASS',
+      senderHandCount: myHand.length,
+      consecutivePasses: consecutivePasses,
+      senderPoints: myPts
+    });
     render();
   }
 
@@ -591,22 +758,24 @@
       return;
     }
 
-    const availableWidth = wrapper.clientWidth - 36;
-    const avgTileWidth = 46;
-    const tilesPerRow = Math.max(4, Math.floor(availableWidth / avgTileWidth));
+    const availableWidth = Math.max(160, wrapper.clientWidth - 28);
+    const avgTileWidth = 45;
+    const tilesPerRow = Math.max(3, Math.floor(availableWidth / avgTileWidth));
+    const totalRows = Math.ceil(board.length / tilesPerRow);
 
-    for (let i = 0; i < board.length; i += tilesPerRow) {
-      const rowIndex = Math.floor(i / tilesPerRow);
+    for (let rowIndex = 0; rowIndex < totalRows; rowIndex++) {
+      const start = rowIndex * tilesPerRow;
+      const end = Math.min(board.length, start + tilesPerRow);
       const isReversed = rowIndex % 2 === 1;
-      const chunk = board.slice(i, i + tilesPerRow);
+      const chunk = board.slice(start, end);
 
       const rowDiv = document.createElement('div');
       rowDiv.className = `snake-row ${isReversed ? 'rtl' : 'ltr'}`;
 
-      if (i === 0) {
+      if (start === 0) {
         const leftTag = document.createElement('span');
         leftTag.className = 'end-badge';
-        leftTag.innerText = board[0].left;
+        leftTag.innerText = `I:${board[0].left}`;
         rowDiv.appendChild(leftTag);
       }
 
@@ -622,14 +791,21 @@
         rowDiv.appendChild(div);
       });
 
-      if (i + tilesPerRow >= board.length) {
+      if (end === board.length) {
         const rightTag = document.createElement('span');
         rightTag.className = 'end-badge';
-        rightTag.innerText = board[board.length - 1].right;
+        rightTag.innerText = `D:${board[board.length - 1].right}`;
         rowDiv.appendChild(rightTag);
       }
 
       wrapper.appendChild(rowDiv);
+
+      if (rowIndex < totalRows - 1) {
+        const connector = document.createElement('div');
+        connector.className = 'turn-connector';
+        connector.innerText = isReversed ? '↩ baja a la izquierda' : '↪ baja a la derecha';
+        wrapper.appendChild(connector);
+      }
     }
   }
 
