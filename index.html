@@ -31,18 +31,25 @@
     width: 92%;
   }
   .box { margin: 12px 0; padding: 12px; background: rgba(255,255,255,0.06); border-radius: 8px; }
-  input { padding: 9px; border-radius: 6px; border: none; width: 64%; font-size: 0.95rem; }
   button {
-    padding: 9px 14px;
-    border-radius: 6px;
+    padding: 11px 18px;
+    border-radius: 8px;
     border: none;
     background: #d8c3a5;
     color: #141210;
     font-weight: bold;
     cursor: pointer;
-    font-size: 0.9rem;
+    font-size: 0.98rem;
+    width: 100%;
+    margin-top: 6px;
   }
-  button:disabled { background: #555; color: #999; cursor: not-allowed; }
+  button.secondary {
+    background: rgba(216,195,165,0.18);
+    color: #f5efe6;
+    border: 1px solid rgba(216,195,165,0.45);
+  }
+  button:disabled { background: #555; color: #999; cursor: not-allowed; border: none; }
+  #controls button { width: auto; margin-top: 0; padding: 9px 14px; font-size: 0.9rem; }
   #restart-btn {
     background: #22c55e;
     color: #052e16;
@@ -242,7 +249,7 @@
     justify-content: center;
     gap: 10px;
   }
-  #conn-debug { font-size: 0.8rem; color: #d8c3a5; margin-top: 8px; }
+  #conn-debug { font-size: 0.82rem; color: #d8c3a5; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -251,17 +258,21 @@
 
 <div id="lobby">
   <div class="box">
-    <p style="margin-top:0;"><strong>1. Tu código de sala:</strong></p>
-    <div id="my-id" style="font-family: monospace; font-size: 1rem; color: #d8c3a5; word-break: break-all;">Generando ID...</div>
-    <button onclick="copyId()" style="margin-top:8px;">Copiar código</button>
-    <p style="font-size: 0.78rem; color: #ccc; margin-bottom:0;">Pásale este código para que se conecte y tú iniciarás la partida.</p>
+    <p style="margin:0 0 6px; font-size:0.85rem; color:#ccc;">Sala privada fija:</p>
+    <div style="font-family: Georgia, serif; font-size: 1.35rem; font-weight: bold; color: #d8c3a5; letter-spacing: 0.5px;">
+      👑 Princesa Luna
+    </div>
   </div>
+
   <div class="box">
-    <p style="margin-top:0;"><strong>2. O únete a la sala:</strong></p>
-    <input type="text" id="peer-id-input" placeholder="Pega el código aquí">
-    <button onclick="connectToPeer()">Conectar</button>
+    <button id="create-btn" onclick="createRoom()">1. Crear sala (Anfitrión)</button>
+    <p style="font-size: 0.78rem; color: #ccc; margin: 6px 0 12px;">Toca aquí primero para abrir la mesa y esperar.</p>
+
+    <button id="join-btn" class="secondary" onclick="joinRoom()">2. Unirme a Princesa Luna</button>
+    <p style="font-size: 0.78rem; color: #ccc; margin: 6px 0 0;">La otra persona toca aquí cuando la sala ya esté creada.</p>
   </div>
-  <div id="conn-debug">Estado: iniciando red...</div>
+
+  <div id="conn-debug">Estado: elige crear sala o unirte.</div>
 </div>
 
 <div id="game">
@@ -284,6 +295,7 @@
 
 <script>
   const LOGO_URL = "logo.jpg";
+  const ROOM_PEER_ID = "Princesa-Luna-Domino-LC";
 
   const peerConfig = {
     config: {
@@ -295,7 +307,7 @@
     }
   };
 
-  let peer = new Peer(peerConfig);
+  let peer = null;
   let conn = null;
   let isHost = false;
   let gameStarted = false;
@@ -312,33 +324,61 @@
     if (el) el.innerText = "Estado: " + msg;
   }
 
-  peer.on('open', id => {
-    document.getElementById('my-id').innerText = id;
-    setDebug("código listo.");
-  });
+  function disableLobbyButtons(disabled) {
+    document.getElementById('create-btn').disabled = disabled;
+    document.getElementById('join-btn').disabled = disabled;
+  }
 
-  peer.on('error', err => {
-    setDebug("error de red: " + (err.type || err));
-  });
+  function createRoom() {
+    disableLobbyButtons(true);
+    setDebug("abriendo sala Princesa Luna...");
+    if (peer) peer.destroy();
 
-  peer.on('connection', connection => {
-    conn = connection;
-    isHost = true;
-    setupConnection();
-    if (conn.open) {
-      startNewRoundAsHost();
-    } else {
-      conn.on('open', startNewRoundAsHost);
-    }
-  });
+    peer = new Peer(ROOM_PEER_ID, peerConfig);
 
-  function connectToPeer() {
-    const peerId = document.getElementById('peer-id-input').value.trim();
-    if (!peerId) return alert("Ingresa un código válido");
-    setDebug("conectando...");
-    conn = peer.connect(peerId, { reliable: true });
-    isHost = false;
-    setupConnection();
+    peer.on('open', () => {
+      isHost = true;
+      setDebug("sala 'Princesa Luna' abierta. Esperando que se una...");
+    });
+
+    peer.on('connection', connection => {
+      conn = connection;
+      isHost = true;
+      setupConnection();
+      if (conn.open) {
+        startNewRoundAsHost();
+      } else {
+        conn.on('open', startNewRoundAsHost);
+      }
+    });
+
+    peer.on('error', err => {
+      disableLobbyButtons(false);
+      if (err.type === 'unavailable-id') {
+        setDebug("la sala 'Princesa Luna' ya está creada. Toca '2. Unirme a Princesa Luna'.");
+      } else {
+        setDebug("error de red: " + (err.type || err));
+      }
+    });
+  }
+
+  function joinRoom() {
+    disableLobbyButtons(true);
+    setDebug("entrando a la sala Princesa Luna...");
+    if (peer) peer.destroy();
+
+    peer = new Peer(peerConfig);
+
+    peer.on('open', () => {
+      isHost = false;
+      conn = peer.connect(ROOM_PEER_ID, { reliable: true });
+      setupConnection();
+    });
+
+    peer.on('error', err => {
+      disableLobbyButtons(false);
+      setDebug("no se encontró la sala abierta aún (" + (err.type || err) + "). Intenta de nuevo.");
+    });
   }
 
   function setupConnection() {
@@ -622,12 +662,6 @@
   }
 
   window.addEventListener('resize', renderBoardSnake);
-
-  function copyId() {
-    const idText = document.getElementById('my-id').innerText;
-    navigator.clipboard.writeText(idText);
-    alert("Código copiado al portapapeles");
-  }
 </script>
 </body>
 </html>
