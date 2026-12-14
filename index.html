@@ -242,11 +242,17 @@
     font-size: 1.15rem;
     user-select: none;
     cursor: pointer;
-    transition: transform 0.12s;
+    transition: transform 0.14s, box-shadow 0.14s, border-color 0.14s;
   }
-  .hand-tile:active, .hand-tile:hover {
-    transform: translateY(-5px);
-    border-color: #d8c3a5;
+  .hand-tile.playable {
+    background: #fffbeb;
+    border: 2.5px solid #fbbf24;
+    transform: translateY(-6px);
+    box-shadow: 0 0 14px rgba(251, 191, 36, 0.9), 0 4px 10px rgba(0, 0, 0, 0.55);
+  }
+  .hand-tile.playable:active, .hand-tile.playable:hover {
+    transform: translateY(-9px);
+    box-shadow: 0 0 18px rgba(251, 191, 36, 1), 0 6px 12px rgba(0, 0, 0, 0.65);
   }
   .hand-tile .half {
     flex: 1;
@@ -361,7 +367,7 @@
     <button id="restart-btn" onclick="requestRestart()">🔄 Jugar de nuevo</button>
   </div>
 
-  <p style="margin: 4px 0; font-size: 0.85rem; color: #e2e8f0;">Tus fichas (toca una para jugar):</p>
+  <p style="margin: 4px 0; font-size: 0.85rem; color: #e2e8f0;">Tus fichas (las iluminadas encajan ahora):</p>
   <div id="hand"></div>
 </div>
 
@@ -418,6 +424,19 @@
 
   function getHandPoints(hand) {
     return hand.reduce((sum, t) => sum + t.left + t.right, 0);
+  }
+
+  function isTilePlayable(tile) {
+    if (gameOver || !myTurn) return false;
+    if (board.length === 0) return true;
+    const leftEnd = board[0].left;
+    const rightEnd = board[board.length - 1].right;
+    return (
+      tile.left === leftEnd ||
+      tile.right === leftEnd ||
+      tile.left === rightEnd ||
+      tile.right === rightEnd
+    );
   }
 
   function createRoom() {
@@ -486,7 +505,13 @@
       document.getElementById('game').style.display = 'flex';
 
       if (data.type === 'INIT') {
-        resetLocalRound(data.hand, data.boneyard, false);
+        resetLocalRound(
+          data.hand,
+          data.boneyard,
+          data.initialBoard || [],
+          data.guestHandCount ?? 7,
+          data.guestStarts ?? false
+        );
       } 
       else if (data.type === 'MOVE') {
         board = data.board;
@@ -544,19 +569,47 @@
     });
   }
 
-  function resetLocalRound(hand, pool, turn) {
+  function resetLocalRound(hand, pool, initialBoard, oppCount, turn) {
     gameStarted = true;
     gameOver = false;
     pendingTileIndex = null;
     closeSideModal();
     myHand = hand;
     boneyard = pool;
-    board = [];
-    opponentCount = 7;
+    board = initialBoard;
+    opponentCount = oppCount;
     consecutivePasses = 0;
     myTurn = turn;
     document.getElementById('restart-btn').style.display = 'none';
     render();
+  }
+
+  function findHighestOpeningTileIndex(hand) {
+    let bestDoubleIdx = -1;
+    let bestDoubleVal = -1;
+
+    hand.forEach((t, idx) => {
+      if (t.left === t.right && t.left > bestDoubleVal) {
+        bestDoubleVal = t.left;
+        bestDoubleIdx = idx;
+      }
+    });
+
+    if (bestDoubleIdx !== -1) {
+      return { index: bestDoubleIdx, isDouble: true, score: bestDoubleVal };
+    }
+
+    let bestSumIdx = 0;
+    let bestSumVal = -1;
+    hand.forEach((t, idx) => {
+      const sum = t.left + t.right;
+      if (sum > bestSumVal) {
+        bestSumVal = sum;
+        bestSumIdx = idx;
+      }
+    });
+
+    return { index: bestSumIdx, isDouble: false, score: bestSumVal };
   }
 
   function startNewRoundAsHost() {
@@ -575,12 +628,39 @@
     const guestHand = deck.slice(7, 14);
     const pool = deck.slice(14);
 
-    resetLocalRound(hostHand, pool, true);
+    const hostPick = findHighestOpeningTileIndex(hostHand);
+    const guestPick = findHighestOpeningTileIndex(guestHand);
+
+    let hostStartsOpening = true;
+    if (guestPick.isDouble && !hostPick.isDouble) {
+      hostStartsOpening = false;
+    } else if (guestPick.isDouble && hostPick.isDouble) {
+      hostStartsOpening = hostPick.score >= guestPick.score;
+    } else {
+      hostStartsOpening = hostPick.score >= guestPick.score;
+    }
+
+    let openingTile;
+    let hostNextTurn;
+    if (hostStartsOpening) {
+      openingTile = hostHand.splice(hostPick.index, 1)[0];
+      hostNextTurn = false; // El rival sigue después de la salida del anfitrión
+    } else {
+      openingTile = guestHand.splice(guestPick.index, 1)[0];
+      hostNextTurn = true; // El anfitrión sigue después de la salida del rival
+    }
+
+    const startBoard = [openingTile];
+
+    resetLocalRound(hostHand, pool, startBoard, guestHand.length, hostNextTurn);
 
     conn.send({
       type: 'INIT',
       hand: guestHand,
-      boneyard: pool
+      boneyard: pool,
+      initialBoard: startBoard,
+      guestHandCount: hostHand.length,
+      guestStarts: !hostNextTurn
     });
   }
 
@@ -829,8 +909,9 @@
     const handEl = document.getElementById('hand');
     handEl.innerHTML = '';
     myHand.forEach((t, idx) => {
+      const canPlay = isTilePlayable(t);
       const div = document.createElement('div');
-      div.className = 'hand-tile';
+      div.className = `hand-tile${canPlay ? ' playable' : ''}`;
       div.onclick = () => playTile(idx);
       div.innerHTML = `<div class="half">${t.left}</div><div class="half">${t.right}</div>`;
       handEl.appendChild(div);
