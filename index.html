@@ -2,51 +2,262 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dominó Online P2P</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dominó Online P2P — Luna Cacante Beauty Studio</title>
 <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 <style>
-  body { font-family: system-ui, sans-serif; background: #1e4d2b; color: white; margin: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
-  h1 { margin: 15px 0 5px; font-size: 1.5rem; }
-  #lobby { background: rgba(0,0,0,0.4); padding: 20px; border-radius: 12px; margin-top: 20px; text-align: center; max-width: 400px; width: 90%; }
-  .box { margin: 15px 0; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 8px; }
-  input { padding: 8px; border-radius: 6px; border: none; width: 65%; font-size: 1rem; }
-  button { padding: 8px 14px; border-radius: 6px; border: none; background: #f59e0b; color: #000; font-weight: bold; cursor: pointer; font-size: 0.95rem; }
-  button:disabled { background: #666; color: #aaa; cursor: not-allowed; }
-  
-  #game { display: none; width: 100%; max-width: 900px; flex-direction: column; align-items: center; padding: 10px; box-sizing: border-box; }
-  #status { font-size: 1.2rem; font-weight: bold; margin: 10px 0; padding: 8px 16px; background: rgba(0,0,0,0.5); border-radius: 20px; }
-  #opponent-info { font-size: 0.9rem; color: #cbd5e1; margin-bottom: 10px; }
-  
-  #board { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; min-height: 140px; width: 100%; background: rgba(0,0,0,0.25); border-radius: 12px; padding: 15px; box-sizing: border-box; margin: 10px 0; }
-  
-  .tile { display: inline-flex; background: #fdfbf7; color: #111; border: 2px solid #333; border-radius: 6px; box-shadow: 2px 3px 5px rgba(0,0,0,0.4); font-weight: bold; font-size: 1.2rem; user-select: none; }
-  .tile.horizontal { flex-direction: row; width: 68px; height: 34px; }
-  .tile.vertical { flex-direction: column; width: 34px; height: 68px; }
-  .half { flex: 1; display: flex; justify-content: center; align-items: center; }
-  .tile.horizontal .half:first-child { border-right: 1px solid #999; }
-  .tile.vertical .half:first-child { border-bottom: 1px solid #999; }
-  
-  #hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 15px; }
-  .hand-tile { cursor: pointer; transition: transform 0.15s; }
-  .hand-tile:hover { transform: translateY(-6px); border-color: #f59e0b; }
-  #controls { margin-top: 15px; display: flex; gap: 10px; }
-  #conn-debug { font-size: 0.8rem; color: #fde68a; margin-top: 8px; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #141210;
+    color: #f5efe6;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding-bottom: 20px;
+  }
+  h1 { margin: 10px 0 4px; font-size: 1.25rem; color: #d8c3a5; letter-spacing: 0.4px; }
+
+  #lobby {
+    background: rgba(25,22,19,0.92);
+    border: 1px solid rgba(216,195,165,0.25);
+    padding: 18px;
+    border-radius: 12px;
+    margin-top: 20px;
+    text-align: center;
+    max-width: 400px;
+    width: 92%;
+  }
+  .box { margin: 12px 0; padding: 12px; background: rgba(255,255,255,0.06); border-radius: 8px; }
+  input { padding: 9px; border-radius: 6px; border: none; width: 64%; font-size: 0.95rem; }
+  button {
+    padding: 9px 14px;
+    border-radius: 6px;
+    border: none;
+    background: #d8c3a5;
+    color: #141210;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 0.9rem;
+  }
+  button:disabled { background: #555; color: #999; cursor: not-allowed; }
+  #restart-btn {
+    background: #22c55e;
+    color: #052e16;
+    font-size: 1rem;
+    padding: 10px 20px;
+    box-shadow: 0 4px 12px rgba(34,197,94,0.35);
+    display: none;
+  }
+
+  #game {
+    display: none;
+    width: 100%;
+    max-width: 960px;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px;
+  }
+
+  .top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin: 4px 0 6px;
+  }
+  #status {
+    font-size: 1rem;
+    font-weight: bold;
+    padding: 6px 14px;
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(216,195,165,0.25);
+    border-radius: 20px;
+  }
+  #opponent-info {
+    font-size: 0.85rem;
+    color: #e2e8f0;
+    background: rgba(255,255,255,0.08);
+    padding: 5px 12px;
+    border-radius: 14px;
+  }
+
+  /* TABLERO GRANDE TIPO CULEBRITA CON LOGO DE LUNA CACANTE BEAUTY STUDIO */
+  #board-wrapper {
+    position: relative;
+    width: 96%;
+    min-height: 290px;
+    max-height: 440px;
+    overflow-y: auto;
+    background: radial-gradient(circle at center, #235d34 0%, #14381f 100%);
+    border: 3px solid #d8c3a5;
+    border-radius: 14px;
+    padding: 14px 8px;
+    box-shadow: inset 0 0 22px rgba(0,0,0,0.6);
+    margin: 6px 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .board-watermark {
+    position: sticky;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    z-index: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    height: 0;
+    overflow: visible;
+  }
+  .board-logo-emblem {
+    background: rgba(18, 16, 14, 0.72);
+    border: 1px solid rgba(216, 195, 165, 0.35);
+    border-radius: 14px;
+    padding: 10px 16px;
+    text-align: center;
+    color: #d8c3a5;
+    opacity: 0.42;
+    max-width: 240px;
+    user-select: none;
+  }
+  .board-logo-emblem .lc-monogram {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: 2px;
+    line-height: 1.1;
+  }
+  .board-logo-emblem .lc-brand {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 0.78rem;
+    letter-spacing: 2.2px;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+  .board-logo-emblem .lc-sub {
+    font-size: 0.56rem;
+    letter-spacing: 2.6px;
+    text-transform: uppercase;
+    opacity: 0.85;
+    margin-top: 2px;
+  }
+
+  .snake-row {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+  }
+  .snake-row.ltr { flex-direction: row; }
+  .snake-row.rtl { flex-direction: row-reverse; }
+
+  /* FICHAS EN EL TABLERO (COMPACTAS PARA CELULAR) */
+  .board-tile {
+    display: inline-flex;
+    background: #fdfbf7;
+    color: #111;
+    border: 1.5px solid #222;
+    border-radius: 4px;
+    box-shadow: 1px 2px 3px rgba(0,0,0,0.45);
+    font-weight: 800;
+    font-size: 0.82rem;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .board-tile.horizontal { flex-direction: row; width: 44px; height: 22px; }
+  .board-tile.vertical { flex-direction: column; width: 22px; height: 44px; }
+  .board-tile .half {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    line-height: 1;
+  }
+  .board-tile.horizontal .half:first-child { border-right: 1px solid #999; }
+  .board-tile.vertical .half:first-child { border-bottom: 1px solid #999; }
+
+  .end-badge {
+    font-size: 0.65rem;
+    background: #d8c3a5;
+    color: #141210;
+    font-weight: bold;
+    padding: 2px 5px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+
+  /* MANO DEL JUGADOR */
+  #hand {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+    width: 96%;
+  }
+  .hand-tile {
+    display: inline-flex;
+    flex-direction: column;
+    width: 36px;
+    height: 70px;
+    background: #fdfbf7;
+    color: #111;
+    border: 2px solid #222;
+    border-radius: 6px;
+    box-shadow: 2px 3px 6px rgba(0,0,0,0.45);
+    font-weight: bold;
+    font-size: 1.15rem;
+    user-select: none;
+    cursor: pointer;
+    transition: transform 0.12s;
+  }
+  .hand-tile:active, .hand-tile:hover {
+    transform: translateY(-5px);
+    border-color: #d8c3a5;
+  }
+  .hand-tile .half {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .hand-tile .half:first-child { border-bottom: 1px solid #999; }
+
+  #controls {
+    margin: 8px 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+  #conn-debug { font-size: 0.8rem; color: #d8c3a5; margin-top: 8px; }
 </style>
 </head>
 <body>
 
-<h1>🁣 Dominó Online (2 Jugadores)</h1>
+<h1>🁣 Dominó Online</h1>
 
 <div id="lobby">
   <div class="box">
-    <p><strong>1. Tu código de sala:</strong></p>
-    <div id="my-id" style="font-family: monospace; font-size: 1.1rem; color: #fbbf24; word-break: break-all;">Generando ID...</div>
+    <p style="margin-top:0;"><strong>1. Tu código de sala:</strong></p>
+    <div id="my-id" style="font-family: monospace; font-size: 1rem; color: #d8c3a5; word-break: break-all;">Generando ID...</div>
     <button onclick="copyId()" style="margin-top:8px;">Copiar código</button>
-    <p style="font-size: 0.8rem; color: #ccc;">Pásale este código a tu amigo para que se conecte y tú iniciarás la partida.</p>
+    <p style="font-size: 0.78rem; color: #ccc; margin-bottom:0;">Pásale este código para que se conecte y tú iniciarás la partida.</p>
   </div>
   <div class="box">
-    <p><strong>2. O únete a la sala de tu amigo:</strong></p>
+    <p style="margin-top:0;"><strong>2. O únete a la sala:</strong></p>
     <input type="text" id="peer-id-input" placeholder="Pega el código aquí">
     <button onclick="connectToPeer()">Conectar</button>
   </div>
@@ -54,21 +265,26 @@
 </div>
 
 <div id="game">
-  <div id="status">Esperando...</div>
-  <div id="opponent-info">Fichas del rival: 7 | Pozo: 14</div>
-  
-  <div id="board"></div>
-  
+  <div class="top-bar">
+    <div id="status">Esperando...</div>
+    <div id="opponent-info">Rival: 7 | Pozo: 14</div>
+  </div>
+
+  <div id="board-wrapper"></div>
+
   <div id="controls">
     <button id="draw-btn" onclick="drawTile()" disabled>Robar del pozo</button>
     <button id="pass-btn" onclick="passTurn()" disabled>Pasar turno</button>
+    <button id="restart-btn" onclick="requestRestart()">🔄 Jugar de nuevo</button>
   </div>
 
-  <p style="margin-bottom: 5px;">Tus fichas (haz clic para jugar):</p>
+  <p style="margin: 4px 0; font-size: 0.85rem; color: #e2e8f0;">Tus fichas (toca una para jugar):</p>
   <div id="hand"></div>
 </div>
 
 <script>
+  const LOGO_URL = "logo.jpg";
+
   const peerConfig = {
     config: {
       iceServers: [
@@ -83,6 +299,7 @@
   let conn = null;
   let isHost = false;
   let gameStarted = false;
+  let gameOver = false;
 
   let myHand = [];
   let opponentCount = 7;
@@ -97,7 +314,7 @@
 
   peer.on('open', id => {
     document.getElementById('my-id').innerText = id;
-    setDebug("código listo. Esperando conexión o que ingreses un código.");
+    setDebug("código listo.");
   });
 
   peer.on('error', err => {
@@ -107,19 +324,18 @@
   peer.on('connection', connection => {
     conn = connection;
     isHost = true;
-    setDebug("jugador entrante detectado, abriendo canal...");
     setupConnection();
     if (conn.open) {
-      startGameAsHost();
+      startNewRoundAsHost();
     } else {
-      conn.on('open', startGameAsHost);
+      conn.on('open', startNewRoundAsHost);
     }
   });
 
   function connectToPeer() {
     const peerId = document.getElementById('peer-id-input').value.trim();
     if (!peerId) return alert("Ingresa un código válido");
-    setDebug("conectando con la sala...");
+    setDebug("conectando...");
     conn = peer.connect(peerId, { reliable: true });
     isHost = false;
     setupConnection();
@@ -130,7 +346,7 @@
       document.getElementById('lobby').style.display = 'none';
       document.getElementById('game').style.display = 'flex';
       if (isHost && !gameStarted) {
-        startGameAsHost();
+        startNewRoundAsHost();
       }
     });
 
@@ -140,11 +356,13 @@
 
       if (data.type === 'INIT') {
         gameStarted = true;
+        gameOver = false;
         myHand = data.hand;
         boneyard = data.boneyard;
         board = [];
         opponentCount = 7;
         myTurn = false;
+        document.getElementById('restart-btn').style.display = 'none';
         render();
       } 
       else if (data.type === 'MOVE') {
@@ -166,27 +384,26 @@
         render();
       }
       else if (data.type === 'GAME_OVER') {
-        alert(data.message);
-        myTurn = false;
-        render();
+        finishGame(data.message);
+      }
+      else if (data.type === 'REQUEST_RESTART') {
+        if (isHost) {
+          startNewRoundAsHost();
+        }
       }
     });
 
     conn.on('close', () => {
       alert("Se perdió la conexión con el otro jugador.");
-      setDebug("conexión cerrada.");
-    });
-
-    conn.on('error', err => {
-      setDebug("error en conexión: " + (err.type || err));
     });
   }
 
-  function startGameAsHost() {
-    if (gameStarted) return;
+  function startNewRoundAsHost() {
     gameStarted = true;
+    gameOver = false;
     document.getElementById('lobby').style.display = 'none';
     document.getElementById('game').style.display = 'flex';
+    document.getElementById('restart-btn').style.display = 'none';
 
     let deck = [];
     for (let i = 0; i <= 6; i++) {
@@ -212,7 +429,25 @@
     render();
   }
 
+  function requestRestart() {
+    if (isHost) {
+      startNewRoundAsHost();
+    } else {
+      conn.send({ type: 'REQUEST_RESTART' });
+      document.getElementById('status').innerText = "⏳ Iniciando nueva ronda...";
+    }
+  }
+
+  function finishGame(msg) {
+    gameOver = true;
+    myTurn = false;
+    document.getElementById('restart-btn').style.display = 'inline-block';
+    render();
+    setTimeout(() => alert(msg), 100);
+  }
+
   function playTile(index) {
+    if (gameOver) return;
     if (!myTurn) return alert("No es tu turno");
     const tile = myHand[index];
 
@@ -226,12 +461,12 @@
       const canRight = (tile.left === rightEnd || tile.right === rightEnd);
 
       if (!canLeft && !canRight) {
-        return alert("Esta ficha no encaja en ningún extremo.");
+        return alert("Esta ficha no encaja en los extremos (" + leftEnd + " o " + rightEnd + ").");
       }
 
       let side = 'right';
       if (canLeft && canRight && leftEnd !== rightEnd) {
-        const choice = confirm("Encaja en ambos lados.\nAceptar = Izquierda (" + leftEnd + ")\nCancelar = Derecha (" + rightEnd + ")");
+        const choice = confirm("Encaja en ambos extremos.\nAceptar = Izquierda (" + leftEnd + ")\nCancelar = Derecha (" + rightEnd + ")");
         side = choice ? 'left' : 'right';
       } else if (canLeft) {
         side = 'left';
@@ -261,7 +496,7 @@
   }
 
   function drawTile() {
-    if (!myTurn || boneyard.length === 0) return;
+    if (gameOver || !myTurn || boneyard.length === 0) return;
     const drawn = boneyard.pop();
     myHand.push(drawn);
     
@@ -274,7 +509,7 @@
   }
 
   function passTurn() {
-    if (!myTurn) return;
+    if (gameOver || !myTurn) return;
     myTurn = false;
     conn.send({ type: 'PASS' });
     render();
@@ -282,44 +517,111 @@
 
   function checkWin() {
     if (myHand.length === 0) {
-      const msg = "¡Dominó! Ganaste la partida.";
-      conn.send({ type: 'GAME_OVER', message: "Tu rival se quedó sin fichas. ¡Perdiste!" });
-      alert(msg);
-      myTurn = false;
-      render();
+      conn.send({ type: 'GAME_OVER', message: "Tu rival se quedó sin fichas. ¡Perdiste esta ronda!" });
+      finishGame("🎉 ¡Dominó! Ganaste la partida.");
+    }
+  }
+
+  function renderBoardSnake() {
+    const wrapper = document.getElementById('board-wrapper');
+    wrapper.innerHTML = '';
+
+    const wm = document.createElement('div');
+    wm.className = 'board-watermark';
+
+    const img = document.createElement('img');
+    img.src = LOGO_URL;
+    img.alt = "Luna Cacante Beauty Studio";
+    img.style.cssText = "width:170px; max-width:52vw; height:auto; opacity:0.26; border-radius:10px; mix-blend-mode:lighten;";
+    img.onerror = () => {
+      img.remove();
+      const fallback = document.createElement('div');
+      fallback.className = 'board-logo-emblem';
+      fallback.innerHTML = `<div class="lc-monogram">☾ LC ✦</div><div class="lc-brand">LUNA CACANTE</div><div class="lc-sub">— BEAUTY STUDIO —</div>`;
+      wm.appendChild(fallback);
+    };
+    wm.appendChild(img);
+    wrapper.appendChild(wm);
+
+    if (board.length === 0) {
+      const emptyMsg = document.createElement('div');
+      emptyMsg.style.cssText = "position:relative; z-index:1; color:#e6dfd3; font-size:0.9rem; margin:auto; background:rgba(0,0,0,0.35); padding:6px 12px; border-radius:8px;";
+      emptyMsg.innerText = "La mesa está vacía. Pon la primera ficha.";
+      wrapper.appendChild(emptyMsg);
+      return;
+    }
+
+    const availableWidth = wrapper.clientWidth - 36;
+    const avgTileWidth = 46;
+    const tilesPerRow = Math.max(4, Math.floor(availableWidth / avgTileWidth));
+
+    for (let i = 0; i < board.length; i += tilesPerRow) {
+      const rowIndex = Math.floor(i / tilesPerRow);
+      const isReversed = rowIndex % 2 === 1;
+      const chunk = board.slice(i, i + tilesPerRow);
+
+      const rowDiv = document.createElement('div');
+      rowDiv.className = `snake-row ${isReversed ? 'rtl' : 'ltr'}`;
+
+      if (i === 0) {
+        const leftTag = document.createElement('span');
+        leftTag.className = 'end-badge';
+        leftTag.innerText = board[0].left;
+        rowDiv.appendChild(leftTag);
+      }
+
+      chunk.forEach(t => {
+        const isDouble = t.left === t.right;
+        const div = document.createElement('div');
+        div.className = `board-tile ${isDouble ? 'vertical' : 'horizontal'}`;
+        if (isReversed && !isDouble) {
+          div.innerHTML = `<div class="half">${t.right}</div><div class="half">${t.left}</div>`;
+        } else {
+          div.innerHTML = `<div class="half">${t.left}</div><div class="half">${t.right}</div>`;
+        }
+        rowDiv.appendChild(div);
+      });
+
+      if (i + tilesPerRow >= board.length) {
+        const rightTag = document.createElement('span');
+        rightTag.className = 'end-badge';
+        rightTag.innerText = board[board.length - 1].right;
+        rowDiv.appendChild(rightTag);
+      }
+
+      wrapper.appendChild(rowDiv);
     }
   }
 
   function render() {
     const statusEl = document.getElementById('status');
-    statusEl.innerText = myTurn ? "🟢 ES TU TURNO" : "⏳ Turno del rival...";
-    statusEl.style.color = myTurn ? "#4ade80" : "#fbbf24";
+    if (gameOver) {
+      statusEl.innerText = "🏁 Partida terminada";
+      statusEl.style.color = "#38bdf8";
+    } else {
+      statusEl.innerText = myTurn ? "🟢 ES TU TURNO" : "⏳ Turno del rival...";
+      statusEl.style.color = myTurn ? "#4ade80" : "#d8c3a5";
+    }
     
-    document.getElementById('opponent-info').innerText = `Fichas del rival: ${opponentCount} | Pozo restante: ${boneyard.length}`;
+    document.getElementById('opponent-info').innerText = `Rival: ${opponentCount} fichas | Pozo: ${boneyard.length}`;
 
-    document.getElementById('draw-btn').disabled = !myTurn || boneyard.length === 0;
-    document.getElementById('pass-btn').disabled = !myTurn || boneyard.length > 0;
+    document.getElementById('draw-btn').disabled = gameOver || !myTurn || boneyard.length === 0;
+    document.getElementById('pass-btn').disabled = gameOver || !myTurn || boneyard.length > 0;
 
-    const boardEl = document.getElementById('board');
-    boardEl.innerHTML = '';
-    board.forEach(t => {
-      const isDouble = t.left === t.right;
-      const div = document.createElement('div');
-      div.className = `tile ${isDouble ? 'vertical' : 'horizontal'}`;
-      div.innerHTML = `<div class="half">${t.left}</div><div class="half">${t.right}</div>`;
-      boardEl.appendChild(div);
-    });
+    renderBoardSnake();
 
     const handEl = document.getElementById('hand');
     handEl.innerHTML = '';
     myHand.forEach((t, idx) => {
       const div = document.createElement('div');
-      div.className = 'tile vertical hand-tile';
+      div.className = 'hand-tile';
       div.onclick = () => playTile(idx);
       div.innerHTML = `<div class="half">${t.left}</div><div class="half">${t.right}</div>`;
       handEl.appendChild(div);
     });
   }
+
+  window.addEventListener('resize', renderBoardSnake);
 
   function copyId() {
     const idText = document.getElementById('my-id').innerText;
