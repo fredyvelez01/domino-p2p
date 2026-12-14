@@ -18,10 +18,8 @@
   #status { font-size: 1.2rem; font-weight: bold; margin: 10px 0; padding: 8px 16px; background: rgba(0,0,0,0.5); border-radius: 20px; }
   #opponent-info { font-size: 0.9rem; color: #cbd5e1; margin-bottom: 10px; }
   
-  /* Tablero */
   #board { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; min-height: 140px; width: 100%; background: rgba(0,0,0,0.25); border-radius: 12px; padding: 15px; box-sizing: border-box; margin: 10px 0; }
   
-  /* Fichas */
   .tile { display: inline-flex; background: #fdfbf7; color: #111; border: 2px solid #333; border-radius: 6px; box-shadow: 2px 3px 5px rgba(0,0,0,0.4); font-weight: bold; font-size: 1.2rem; user-select: none; }
   .tile.horizontal { flex-direction: row; width: 68px; height: 34px; }
   .tile.vertical { flex-direction: column; width: 34px; height: 68px; }
@@ -29,18 +27,17 @@
   .tile.horizontal .half:first-child { border-right: 1px solid #999; }
   .tile.vertical .half:first-child { border-bottom: 1px solid #999; }
   
-  /* Mano del jugador */
   #hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 15px; }
   .hand-tile { cursor: pointer; transition: transform 0.15s; }
   .hand-tile:hover { transform: translateY(-6px); border-color: #f59e0b; }
   #controls { margin-top: 15px; display: flex; gap: 10px; }
+  #conn-debug { font-size: 0.8rem; color: #fde68a; margin-top: 8px; }
 </style>
 </head>
 <body>
 
 <h1>🁣 Dominó Online (2 Jugadores)</h1>
 
-<!-- LOBBY DE CONEXIÓN -->
 <div id="lobby">
   <div class="box">
     <p><strong>1. Tu código de sala:</strong></p>
@@ -53,9 +50,9 @@
     <input type="text" id="peer-id-input" placeholder="Pega el código aquí">
     <button onclick="connectToPeer()">Conectar</button>
   </div>
+  <div id="conn-debug">Estado: iniciando red...</div>
 </div>
 
-<!-- ÁREA DE JUEGO -->
 <div id="game">
   <div id="status">Esperando...</div>
   <div id="opponent-info">Fichas del rival: 7 | Pozo: 14</div>
@@ -72,49 +69,82 @@
 </div>
 
 <script>
-  let peer = new Peer();
+  const peerConfig = {
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' }
+      ]
+    }
+  };
+
+  let peer = new Peer(peerConfig);
   let conn = null;
   let isHost = false;
-  
-  // Estado del juego
+  let gameStarted = false;
+
   let myHand = [];
   let opponentCount = 7;
-  let boneyard = []; // Pozo
-  let board = [];    // Fichas en mesa: [{left, right}]
+  let boneyard = [];
+  let board = [];
   let myTurn = false;
+
+  function setDebug(msg) {
+    const el = document.getElementById('conn-debug');
+    if (el) el.innerText = "Estado: " + msg;
+  }
 
   peer.on('open', id => {
     document.getElementById('my-id').innerText = id;
+    setDebug("código listo. Esperando conexión o que ingreses un código.");
   });
 
-  // Cuando alguien se conecta a mí (Yo soy Host)
+  peer.on('error', err => {
+    setDebug("error de red: " + (err.type || err));
+  });
+
   peer.on('connection', connection => {
     conn = connection;
     isHost = true;
+    setDebug("jugador entrante detectado, abriendo canal...");
     setupConnection();
-    conn.on('open', startGameAsHost);
+    if (conn.open) {
+      startGameAsHost();
+    } else {
+      conn.on('open', startGameAsHost);
+    }
   });
 
-  // Cuando yo me conecto a alguien (Yo soy Invitado)
   function connectToPeer() {
     const peerId = document.getElementById('peer-id-input').value.trim();
     if (!peerId) return alert("Ingresa un código válido");
-    conn = peer.connect(peerId);
+    setDebug("conectando con la sala...");
+    conn = peer.connect(peerId, { reliable: true });
     isHost = false;
     setupConnection();
   }
 
   function setupConnection() {
-    document.getElementById('lobby').style.display = 'none';
-    document.getElementById('game').style.display = 'flex';
+    conn.on('open', () => {
+      document.getElementById('lobby').style.display = 'none';
+      document.getElementById('game').style.display = 'flex';
+      if (isHost && !gameStarted) {
+        startGameAsHost();
+      }
+    });
 
     conn.on('data', data => {
+      document.getElementById('lobby').style.display = 'none';
+      document.getElementById('game').style.display = 'flex';
+
       if (data.type === 'INIT') {
+        gameStarted = true;
         myHand = data.hand;
         boneyard = data.boneyard;
         board = [];
         opponentCount = 7;
-        myTurn = false; // El host empieza
+        myTurn = false;
         render();
       } 
       else if (data.type === 'MOVE') {
@@ -142,18 +172,28 @@
       }
     });
 
-    conn.on('close', () => alert("Se perdió la conexión con el otro jugador."));
+    conn.on('close', () => {
+      alert("Se perdió la conexión con el otro jugador.");
+      setDebug("conexión cerrada.");
+    });
+
+    conn.on('error', err => {
+      setDebug("error en conexión: " + (err.type || err));
+    });
   }
 
-  // Solo el Host baraja y reparte
   function startGameAsHost() {
+    if (gameStarted) return;
+    gameStarted = true;
+    document.getElementById('lobby').style.display = 'none';
+    document.getElementById('game').style.display = 'flex';
+
     let deck = [];
     for (let i = 0; i <= 6; i++) {
       for (let j = i; j <= 6; j++) {
         deck.push({ left: i, right: j });
       }
     }
-    // Mezclar
     deck.sort(() => Math.random() - 0.5);
 
     myHand = deck.slice(0, 7);
@@ -251,18 +291,15 @@
   }
 
   function render() {
-    // Estado y contadores
     const statusEl = document.getElementById('status');
     statusEl.innerText = myTurn ? "🟢 ES TU TURNO" : "⏳ Turno del rival...";
     statusEl.style.color = myTurn ? "#4ade80" : "#fbbf24";
     
     document.getElementById('opponent-info').innerText = `Fichas del rival: ${opponentCount} | Pozo restante: ${boneyard.length}`;
 
-    // Botones
     document.getElementById('draw-btn').disabled = !myTurn || boneyard.length === 0;
     document.getElementById('pass-btn').disabled = !myTurn || boneyard.length > 0;
 
-    // Renderizar Tablero
     const boardEl = document.getElementById('board');
     boardEl.innerHTML = '';
     board.forEach(t => {
@@ -273,7 +310,6 @@
       boardEl.appendChild(div);
     });
 
-    // Renderizar Mano
     const handEl = document.getElementById('hand');
     handEl.innerHTML = '';
     myHand.forEach((t, idx) => {
